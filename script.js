@@ -430,7 +430,7 @@
         name: nameVal,
         email: emailVal,
         message: msgVal,
-        _subject: "Portfolio: message from " + nameVal,
+        _subject: "Ayesha Batool Portfolio — message from " + nameVal,
         _template: "table",
         _captcha: "false",
         _replyto: emailVal,
