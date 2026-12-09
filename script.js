@@ -315,9 +315,7 @@
     });
   }
 
-  /* ---------- Contact form → inbox (FormSubmit.co, no server required) ---------- */
-  var FORMSUBMIT_INBOX = "itsayeshabatool@gmail.com";
-
+  /* ---------- Contact form → inbox (FormSubmit.co native POST) ---------- */
   function initContactForm() {
     var form = document.getElementById("contact-form");
     if (!form) return;
@@ -330,7 +328,8 @@
     var messageErr = document.getElementById("message-error");
     var success = document.getElementById("form-success");
     var submitBtn = document.getElementById("contact-submit");
-    var gotcha = document.getElementById("form-gotcha");
+    var honey = document.getElementById("form-honey");
+    var replyTo = form.querySelector('input[name="_replyto"]');
 
     function clearErrors() {
       [nameErr, emailErr, messageErr].forEach(function (el) {
@@ -339,11 +338,13 @@
       [nameInput, emailInput, messageInput].forEach(function (input) {
         if (input) input.classList.remove("invalid");
       });
-      if (success) {
-        success.hidden = true;
-        success.textContent = "";
-        success.classList.remove("is-error");
-      }
+    }
+
+    function showSuccess(text) {
+      if (!success) return;
+      success.classList.remove("is-error");
+      success.textContent = text;
+      success.hidden = false;
     }
 
     function validateName(value) {
@@ -356,7 +357,6 @@
     function validateEmail(value) {
       var v = (value || "").trim();
       if (!v) return "Please enter your email.";
-      /* pragmatic email pattern */
       var re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!re.test(v)) return "Please enter a valid email address.";
       return "";
@@ -369,119 +369,63 @@
       return "";
     }
 
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      clearErrors();
+    /* After FormSubmit redirects back with ?sent=1 */
+    try {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get("sent") === "1") {
+        showSuccess("Message sent successfully. Thank you! I’ll get back to you soon.");
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname + window.location.hash
+          );
+        }
+      }
+    } catch (err) {}
 
-      var nErr = validateName(nameInput.value);
-      var eErr = validateEmail(emailInput.value);
-      var mErr = validateMessage(messageInput.value);
+    form.addEventListener("submit", function (e) {
+      clearErrors();
+      if (success) {
+        success.hidden = true;
+        success.textContent = "";
+        success.classList.remove("is-error");
+      }
+
+      var nErr = validateName(nameInput && nameInput.value);
+      var eErr = validateEmail(emailInput && emailInput.value);
+      var mErr = validateMessage(messageInput && messageInput.value);
 
       if (nErr && nameErr) nameErr.textContent = nErr;
       if (eErr && emailErr) emailErr.textContent = eErr;
       if (mErr && messageErr) messageErr.textContent = mErr;
 
-      if (nErr) nameInput.classList.add("invalid");
-      if (eErr) emailInput.classList.add("invalid");
-      if (mErr) messageInput.classList.add("invalid");
+      if (nErr && nameInput) nameInput.classList.add("invalid");
+      if (eErr && emailInput) emailInput.classList.add("invalid");
+      if (mErr && messageInput) messageInput.classList.add("invalid");
 
-      if (nErr || eErr || mErr) return;
-
-      if (gotcha && gotcha.value && String(gotcha.value).trim() !== "") {
+      if (nErr || eErr || mErr) {
+        e.preventDefault();
         return;
       }
 
-      var nameVal = nameInput.value.trim();
-      var emailVal = emailInput.value.trim();
-      var msgVal = messageInput.value.trim();
+      /* Honeypot filled → fake success, do not submit */
+      if (honey && honey.value && String(honey.value).trim() !== "") {
+        e.preventDefault();
+        showSuccess("Message sent successfully. Thank you!");
+        form.reset();
+        return;
+      }
 
-      var endpoint =
-        "https://formsubmit.co/ajax/" + encodeURIComponent(FORMSUBMIT_INBOX);
-      var originalLabel = submitBtn ? submitBtn.textContent : "";
+      if (replyTo && emailInput) {
+        replyTo.value = emailInput.value.trim();
+      }
 
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = "Sending…";
       }
-      if (success) {
-        success.classList.remove("is-error");
-        success.hidden = true;
-        success.textContent = "";
-      }
-
-      fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          name: nameVal,
-          email: emailVal,
-          message: msgVal,
-          _subject: "Portfolio: message from " + nameVal,
-          _replyto: emailVal,
-          _gotcha: "",
-        }),
-      })
-        .then(function (res) {
-          return res.text().then(function (text) {
-            try {
-              return JSON.parse(text);
-            } catch (err) {
-              return { success: false, message: text || "" };
-            }
-          });
-        })
-        .then(function (data) {
-          if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalLabel;
-          }
-          var ok = data && (data.success === true || data.ok === true);
-          if (ok) {
-            form.reset();
-            if (success) {
-              success.classList.remove("is-error");
-              success.textContent =
-                "Message sent. Thank you. I’ll get back to you soon.";
-              success.hidden = false;
-            }
-          } else if (success) {
-            success.classList.add("is-error");
-            var raw =
-              (data && data.message && String(data.message)) ||
-              (data && data.error && String(data.error)) ||
-              "";
-            var needsActivation =
-              /activat|activation link|needs activation|not activated|confirm your email|verify your email/i.test(
-                raw
-              );
-            if (needsActivation) {
-              success.textContent =
-                "Could not send. Please email " + FORMSUBMIT_INBOX + " directly.";
-            } else {
-              success.textContent =
-                raw ||
-                "Could not send. Please email " + FORMSUBMIT_INBOX + " directly.";
-            }
-            success.hidden = false;
-          }
-        })
-        .catch(function () {
-          if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalLabel;
-          }
-          if (success) {
-            success.classList.add("is-error");
-            success.textContent =
-              "Could not send (offline or blocked). Email " +
-              FORMSUBMIT_INBOX +
-              " from your mail app.";
-            success.hidden = false;
-          }
-        });
+      /* Valid → allow native POST to FormSubmit (more reliable than AJAX) */
     });
 
     ["input", "blur"].forEach(function (evt) {
