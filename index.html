@@ -334,19 +334,7 @@
             <li><strong>Location</strong><span>Pakistan</span></li>
           </ul>
         </div>
-        <form
-          class="contact-form glass reveal reveal-from-right"
-          data-reveal
-          id="contact-form"
-          action="https://formsubmit.co/itsayeshabatool@gmail.com"
-          method="POST"
-          novalidate
-        >
-          <input type="hidden" name="_next" value="https://itsayeshabatool.github.io/Ayesha-Batool2.0/?sent=1#contact">
-          <input type="hidden" name="_subject" value="New message from portfolio contact form">
-          <input type="hidden" name="_template" value="table">
-          <input type="hidden" name="_captcha" value="false">
-          <input type="hidden" name="_replyto" value="">
+        <form class="contact-form glass reveal reveal-from-right" data-reveal id="contact-form" novalidate>
           <div class="form-group">
             <label for="name">Name</label>
             <input type="text" id="name" name="name" autocomplete="name" placeholder="John Doe" required>
@@ -362,8 +350,8 @@
             <textarea id="message" name="message" rows="5" placeholder="Tell me about your project..." required></textarea>
             <span class="form-error" id="message-error" role="alert"></span>
           </div>
-          <input type="text" name="_honey" id="form-honey" tabindex="-1" autocomplete="off" aria-hidden="true" class="form-honeypot">
-          <p class="form-success" id="form-success" role="status" hidden>Message sent successfully. Thank you!</p>
+          <input type="checkbox" name="botcheck" id="form-botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" class="form-honeypot">
+          <p class="form-success" id="form-success" role="status" hidden></p>
           <button type="submit" class="btn btn-primary btn-full" id="contact-submit">Send message</button>
         </form>
       </div>
@@ -387,6 +375,6 @@
     <span aria-hidden="true">↑</span>
   </button>
 
-  <script src="script.js"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>

@@ -315,7 +315,11 @@
     });
   }
 
-  /* ---------- Contact form → inbox (FormSubmit.co native POST) ---------- */
+  /* ---------- Contact form → inbox (FormSubmit AJAX, one-time activate) ---------- */
+  var CONTACT_INBOX = "itsayeshabatool@gmail.com";
+  var FORMSUBMIT_ENDPOINT =
+    "https://formsubmit.co/ajax/" + encodeURIComponent(CONTACT_INBOX);
+
   function initContactForm() {
     var form = document.getElementById("contact-form");
     if (!form) return;
@@ -326,10 +330,9 @@
     var nameErr = document.getElementById("name-error");
     var emailErr = document.getElementById("email-error");
     var messageErr = document.getElementById("message-error");
-    var success = document.getElementById("form-success");
+    var statusEl = document.getElementById("form-success");
     var submitBtn = document.getElementById("contact-submit");
-    var honey = document.getElementById("form-honey");
-    var replyTo = form.querySelector('input[name="_replyto"]');
+    var botcheck = document.getElementById("form-botcheck");
 
     function clearErrors() {
       [nameErr, emailErr, messageErr].forEach(function (el) {
@@ -340,11 +343,11 @@
       });
     }
 
-    function showSuccess(text) {
-      if (!success) return;
-      success.classList.remove("is-error");
-      success.textContent = text;
-      success.hidden = false;
+    function showStatus(text, isError) {
+      if (!statusEl) return;
+      statusEl.classList.toggle("is-error", !!isError);
+      statusEl.textContent = text;
+      statusEl.hidden = false;
     }
 
     function validateName(value) {
@@ -369,27 +372,28 @@
       return "";
     }
 
-    /* After FormSubmit redirects back with ?sent=1 */
-    try {
-      var params = new URLSearchParams(window.location.search);
-      if (params.get("sent") === "1") {
-        showSuccess("Message sent successfully. Thank you! I’ll get back to you soon.");
-        if (window.history && window.history.replaceState) {
-          window.history.replaceState(
-            {},
-            document.title,
-            window.location.pathname + window.location.hash
-          );
-        }
-      }
-    } catch (err) {}
+    /* FormSubmit returns success as the string "true" / "false" */
+    function isFormSuccess(data) {
+      if (!data) return false;
+      return data.success === true || data.success === "true";
+    }
+
+    function openMailtoFallback(nameVal, emailVal, msgVal) {
+      var subject = encodeURIComponent("Portfolio message from " + nameVal);
+      var body = encodeURIComponent(
+        "Name: " + nameVal + "\nEmail: " + emailVal + "\n\n" + msgVal
+      );
+      window.location.href =
+        "mailto:" + CONTACT_INBOX + "?subject=" + subject + "&body=" + body;
+    }
 
     form.addEventListener("submit", function (e) {
+      e.preventDefault();
       clearErrors();
-      if (success) {
-        success.hidden = true;
-        success.textContent = "";
-        success.classList.remove("is-error");
+      if (statusEl) {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+        statusEl.classList.remove("is-error");
       }
 
       var nErr = validateName(nameInput && nameInput.value);
@@ -403,29 +407,100 @@
       if (nErr && nameInput) nameInput.classList.add("invalid");
       if (eErr && emailInput) emailInput.classList.add("invalid");
       if (mErr && messageInput) messageInput.classList.add("invalid");
+      if (nErr || eErr || mErr) return;
 
-      if (nErr || eErr || mErr) {
-        e.preventDefault();
-        return;
-      }
-
-      /* Honeypot filled → fake success, do not submit */
-      if (honey && honey.value && String(honey.value).trim() !== "") {
-        e.preventDefault();
-        showSuccess("Message sent successfully. Thank you!");
+      /* Honeypot */
+      if (botcheck && botcheck.checked) {
+        showStatus("Message sent successfully. Thank you!", false);
         form.reset();
         return;
       }
 
-      if (replyTo && emailInput) {
-        replyTo.value = emailInput.value.trim();
-      }
+      var nameVal = nameInput.value.trim();
+      var emailVal = emailInput.value.trim();
+      var msgVal = messageInput.value.trim();
+      var originalLabel = submitBtn ? submitBtn.textContent : "";
 
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = "Sending…";
       }
-      /* Valid → allow native POST to FormSubmit (more reliable than AJAX) */
+
+      var payload = {
+        name: nameVal,
+        email: emailVal,
+        message: msgVal,
+        _subject: "Portfolio: message from " + nameVal,
+        _template: "table",
+        _captcha: "false",
+        _replyto: emailVal,
+      };
+
+      fetch(FORMSUBMIT_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(function (res) {
+          return res.text().then(function (text) {
+            var data;
+            try {
+              data = JSON.parse(text);
+            } catch (err) {
+              data = { success: "false", message: text || "" };
+            }
+            return { httpOk: res.ok, data: data };
+          });
+        })
+        .then(function (result) {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
+          }
+
+          var data = result.data || {};
+          var raw = String(data.message || data.error || "");
+          var needsActivation =
+            /activat|confirm your email|verify your email/i.test(raw);
+
+          if (isFormSuccess(data)) {
+            form.reset();
+            showStatus(
+              "Message sent successfully. Thank you! I’ll get back to you soon.",
+              false
+            );
+            return;
+          }
+
+          if (needsActivation) {
+            showStatus(
+              "One-time setup needed: open Gmail for itsayeshabatool@gmail.com, find the FormSubmit email, click “Activate Form”. After that, every message reaches you automatically — no permission each time.",
+              true
+            );
+            return;
+          }
+
+          showStatus(
+            raw ||
+              "Could not send right now. Opening your email app as backup…",
+            true
+          );
+          openMailtoFallback(nameVal, emailVal, msgVal);
+        })
+        .catch(function () {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
+          }
+          showStatus(
+            "Network blocked this send. Opening your email app so the message can still reach me…",
+            true
+          );
+          openMailtoFallback(nameVal, emailVal, msgVal);
+        });
     });
 
     ["input", "blur"].forEach(function (evt) {
